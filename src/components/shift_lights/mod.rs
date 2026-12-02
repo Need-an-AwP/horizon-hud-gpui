@@ -3,6 +3,7 @@ pub mod porsche_cup;
 pub mod rally_1;
 
 use gpui_kit::{div, prelude::*, px, Context, Entity, IntoElement, SharedString, Window};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     select::{Select, SelectEvent, SelectItem, SelectState},
     Icon, IndexPath, Sizable, Size,
@@ -160,7 +161,7 @@ pub fn render_settings(
             Select::new(&view.shift_lights.style_select)
                 .w_full()
                 .with_size(Size::Medium)
-                .icon(Icon::empty().path("icons/chevron-down.svg"))
+                .icon(Icon::new(IconName::ChevronDown))
                 .bg(colors.container)
                 .border_color(colors.border),
         ),

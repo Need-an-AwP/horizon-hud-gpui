@@ -1,3 +1,4 @@
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     Icon, IndexPath, Sizable, Size,
     select::{Select, SelectEvent, SelectItem, SelectState},
@@ -169,7 +170,7 @@ pub fn render_settings(view: &Settings, colors: &Colors, cx: &mut Context<Settin
             Select::new(&view.gear_display.style_select)
                 .w_full()
                 .with_size(Size::Medium)
-                .icon(Icon::empty().path("icons/chevron-down.svg"))
+                .icon(Icon::new(IconName::ChevronDown))
                 .bg(colors.container)
                 .border_color(colors.border),
         ),

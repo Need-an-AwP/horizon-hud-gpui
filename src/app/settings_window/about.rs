@@ -1,4 +1,5 @@
 use gpui_kit::{Context, IntoElement, div, prelude::*, px};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, Sizable, StyledExt, scroll::ScrollableElement};
 
 use super::{Settings, colors::Colors};
@@ -29,8 +30,7 @@ impl Settings {
                             .gap_2()
                             .text_2xl()
                             .child(
-                                Icon::empty()
-                                    .path("icons/info.svg")
+                                Icon::new(IconName::Info)
                                     .with_size(px(24.))
                                     .text_color(colors.selected),
                             )

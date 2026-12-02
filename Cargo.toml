@@ -5,7 +5,6 @@ edition = "2024"
 
 [dependencies]
 gpui-kit = "0.7"
-rust-embed = "8"
 webbrowser = "1.2.4"
 confy = "2"
 serde = { version = "1", features = ["derive"] }

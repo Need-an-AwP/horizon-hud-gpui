@@ -1,8 +1,9 @@
 use gpui_kit::{div, prelude::*, px, relative, Context, Entity, IntoElement, Window};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     button::{Button, ButtonVariants},
     input::InputState,
-    Icon, IconName, Sizable, Size, StyledExt,
+    Icon, Sizable, Size, StyledExt,
 };
 
 use crate::app::settings_window::colors::Colors;
@@ -87,8 +88,7 @@ pub fn warning_hint(colors: &Colors, text: &'static str) -> gpui_kit::Div {
                 .justify_center()
                 .size(px(12.))
                 .child(
-                    Icon::empty()
-                        .path("icons/triangle-alert.svg")
+                    Icon::new(IconName::TriangleAlert)
                         .with_size(px(12.))
                         .text_color(colors.warning),
                 ),
@@ -238,7 +238,7 @@ pub fn action_button(
     let button = Button::new(id)
         .with_size(Size::Small)
         .cursor_pointer()
-        .icon(Icon::empty().path("icons/corner-down-left.svg"))
+        .icon(Icon::new(IconName::CornerDownLeft))
         .child(div().text_sm().child(label));
 
     let button = if primary {

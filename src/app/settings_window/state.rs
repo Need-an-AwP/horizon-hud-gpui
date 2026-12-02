@@ -1,8 +1,9 @@
 use gpui_kit::{AppContext, Context, Entity, Window, colors::DefaultAppearance};
 
 use super::colors::Colors;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    Icon, IconName, Theme, ThemeMode,
+    Icon, Theme, ThemeMode,
     input::{InputEvent, InputState},
 };
 

@@ -1,5 +1,4 @@
 mod app;
-mod assets;
 mod components;
 mod core;
 mod platform;
@@ -23,7 +22,7 @@ fn main() {
     session::load_and_apply();
     tray::spawn();
     gpui_kit::application()
-        .with_assets(assets::Assets)
+        .with_assets(gpui_kit::assets::AllAssets)
         .run(|cx: &mut App| {
             gpui_kit::init(cx);
             cx.init_colors();

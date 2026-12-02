@@ -1,3 +1,5 @@
+use gpui_kit::assets::IconName;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum SettingsSection {
     Overview,
@@ -34,15 +36,15 @@ impl SettingsSection {
         }
     }
 
-    pub(super) fn icon_path(self) -> &'static str {
+    pub(super) fn icon(self) -> IconName {
         match self {
-            Self::Overview => "icons/layout-dashboard.svg",
-            Self::Hud => "icons/monitor.svg",
-            Self::ShiftLights => "icons/sliders-horizontal.svg",
-            Self::GearDisplay => "icons/cog.svg",
-            Self::Telemetry => "icons/gauge.svg",
-            Self::Calibration => "icons/timer.svg",
-            Self::About => "icons/info.svg",
+            Self::Overview => IconName::LayoutDashboard,
+            Self::Hud => IconName::Monitor,
+            Self::ShiftLights => IconName::SlidersHorizontal,
+            Self::GearDisplay => IconName::Cog,
+            Self::Telemetry => IconName::Gauge,
+            Self::Calibration => IconName::Timer,
+            Self::About => IconName::Info,
         }
     }
 

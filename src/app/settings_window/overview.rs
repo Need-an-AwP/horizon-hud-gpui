@@ -1,4 +1,5 @@
 use gpui_kit::{ClipboardItem, Context, IntoElement, div, prelude::*, px, rgb};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     Icon, Sizable, Size, StyledExt,
     button::{Button, ButtonVariants},
@@ -86,7 +87,7 @@ impl Settings {
                                     listener_state,
                                     &listener_detail,
                                     listener_color,
-                                    "icons/braces.svg",
+                                    IconName::Braces,
                                     SettingsSection::Telemetry,
                                     false,
                                     colors,
@@ -98,7 +99,7 @@ impl Settings {
                                     calibration_state,
                                     &calibration_detail,
                                     calibration_color,
-                                    "icons/gauge.svg",
+                                    IconName::Gauge,
                                     SettingsSection::Calibration,
                                     session::current_car_has_saved_calibration(),
                                     colors,
@@ -143,8 +144,7 @@ impl Settings {
                     .rounded_md()
                     .bg(colors.background)
                     .child(
-                        Icon::empty()
-                            .path("icons/info.svg")
+                        Icon::new(IconName::Info)
                             .with_size(px(20.))
                             .text_color(colors.selected),
                     ),
@@ -268,8 +268,7 @@ impl Settings {
                             }
                         }))
                         .child(
-                            Icon::empty()
-                                .path("icons/undo-2.svg")
+                            Icon::new(IconName::Undo2)
                                 .with_size(px(15.))
                                 .text_color(colors.selected),
                         )
@@ -314,8 +313,7 @@ impl Settings {
                             }))
                     })
                     .child(
-                        Icon::empty()
-                            .path("icons/square-arrow-out-up-right.svg")
+                        Icon::new(IconName::SquareArrowOutUpRight)
                             .with_size(px(15.))
                             .text_color(if config_available {
                                 colors.selected
@@ -364,7 +362,7 @@ impl Settings {
                             .with_size(Size::Medium)
                             .cursor_pointer()
                             .tooltip("复制启动命令")
-                            .icon(Icon::empty().path("icons/copy.svg"))
+                            .icon(Icon::new(IconName::Copy))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 let command =
                                     this.launch_command_input.read(cx).value().to_string();
@@ -381,7 +379,7 @@ impl Settings {
         value: &'static str,
         detail: &str,
         value_color: gpui_kit::Rgba,
-        icon_path: &'static str,
+        icon: IconName,
         section: SettingsSection,
         show_reset: bool,
         colors: &Colors,
@@ -440,8 +438,7 @@ impl Settings {
                                             this.reset_current_car_calibration(cx);
                                         }))
                                         .child(
-                                            Icon::empty()
-                                                .path("icons/refresh-ccw.svg")
+                                            Icon::new(IconName::RefreshCcw)
                                                 .with_size(px(15.))
                                                 .text_color(colors.selected),
                                         ),
@@ -456,8 +453,7 @@ impl Settings {
                                     .rounded_md()
                                     .bg(colors.background)
                                     .child(
-                                        Icon::empty()
-                                            .path(icon_path)
+                                        Icon::new(icon)
                                             .with_size(px(15.))
                                             .text_color(colors.selected),
                                     ),

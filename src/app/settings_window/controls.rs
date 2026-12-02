@@ -1,6 +1,7 @@
 use gpui_kit::{Context, Entity, IntoElement, Window, div, prelude::*, px, relative};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    Icon, IconName, Sizable, Size,
+    Icon, Sizable, Size,
     button::{Button, ButtonVariants},
     input::InputState,
 };
@@ -47,8 +48,7 @@ impl Settings {
             })
             .active(|style| style.opacity(0.8))
             .child(
-                Icon::empty()
-                    .path(section.icon_path())
+                Icon::new(section.icon())
                     .with_size(px(17.))
                     .text_color(icon_color),
             )
@@ -64,7 +64,7 @@ impl Settings {
             .with_size(Size::Medium)
             .w_full()
             .cursor_pointer()
-            .icon(Icon::empty().path("icons/log-out.svg"))
+            .icon(Icon::new(IconName::LogOut))
             .child(div().text_sm().child("退出应用"))
             .on_click(|_, _, _| {
                 platform::quit_app();
@@ -184,8 +184,7 @@ impl Settings {
                     .justify_center()
                     .size(px(12.))
                     .child(
-                        Icon::empty()
-                            .path("icons/triangle-alert.svg")
+                        Icon::new(IconName::TriangleAlert)
                             .with_size(px(12.))
                             .text_color(colors.warning),
                     ),
@@ -288,7 +287,7 @@ impl Settings {
         let button = Button::new(id)
             .with_size(Size::Small)
             .cursor_pointer()
-            .icon(Icon::empty().path("icons/corner-down-left.svg"))
+            .icon(Icon::new(IconName::CornerDownLeft))
             .child(div().text_sm().child(label));
 
         let button = if primary {

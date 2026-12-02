@@ -263,8 +263,7 @@ impl Settings {
                                             .gap_2()
                                             .text_2xl()
                                             .child(
-                                                Icon::empty()
-                                                    .path(self.selected_section.icon_path())
+                                                Icon::new(self.selected_section.icon())
                                                     .with_size(px(24.))
                                                     .text_color(colors.selected),
                                             )
