@@ -8,19 +8,19 @@ use gpui_kit::component::{
 
 use crate::platform;
 
-use super::section::SettingsSection;
-
 use super::{Settings, colors::Colors};
 
-
 impl Settings {
-    pub(super) fn section_navigation(
+    pub(super) fn nav_item(
         &self,
-        section: SettingsSection,
+        id: u64,
+        label: &'static str,
+        icon: IconName,
+        selected: bool,
         colors: &Colors,
         cx: &mut Context<Self>,
+        on_click: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> impl IntoElement {
-        let selected = self.selected_section == section;
         let icon_color = if selected {
             colors.selected_text
         } else {
@@ -28,7 +28,7 @@ impl Settings {
         };
 
         div()
-            .id(("settings-section", section.index()))
+            .id(("settings-section", id))
             .flex()
             .items_center()
             .gap_2()
@@ -47,14 +47,10 @@ impl Settings {
                 }
             })
             .active(|style| style.opacity(0.8))
-            .child(
-                Icon::new(section.icon())
-                    .with_size(px(17.))
-                    .text_color(icon_color),
-            )
-            .child(section.label())
+            .child(Icon::new(icon).with_size(px(17.)).text_color(icon_color))
+            .child(label)
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.select_section(section, window, cx);
+                on_click(this, window, cx);
             }))
     }
 

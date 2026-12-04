@@ -4,16 +4,13 @@ use std::sync::{LazyLock, Mutex, RwLock};
 
 use serde::{Deserialize, Serialize};
 
-use crate::components::gear_display::{GearDisplaySettings, GearDisplayStyle};
-use crate::components::gear_display::numeric::NumericConfig;
-use crate::components::gear_display::seven_segment::SevenSegmentConfig;
-use crate::components::shared::layouts::EdgePosition;
-use crate::components::shift_lights::bar::{BarConfig, BarDirection};
-use crate::components::shift_lights::porsche_cup::PorscheCupConfig;
-use crate::components::shift_lights::{ShiftLightsSettings, ShiftLightsStyle};
+use crate::components::gear_display::GearDisplaySettings;
+use crate::components::shift_lights::ShiftLightsSettings;
+use crate::core::calibration::CarMemory;
 use crate::core::general_config::GeneralConfig;
 use crate::core::telemetry::{self, CarId};
-use crate::core::calibration::CarMemory;
+use crate::games::ac_rally::{AcRallyCarProfile, AcRallyConfig, default_car_blink_rpm};
+use crate::target::{self, GameTarget};
 
 const CONFIG_FILE_NAME: &str = "horizon-hud.toml";
 const APP_DIR_NAME: &str = "horizon-hud-gpui";
@@ -27,6 +24,24 @@ static ACTIVE_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct AppConfig {
+    pub(crate) target: GameTarget,
+    pub(crate) horizon: HorizonConfig,
+    pub(crate) ac_rally: AcRallyConfig,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            target: GameTarget::default(),
+            horizon: HorizonConfig::default(),
+            ac_rally: AcRallyConfig::default(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct HorizonConfig {
     pub(crate) general: GeneralConfig,
     pub(crate) shift_lights: ShiftLightsSettings,
     pub(crate) gear_display: GearDisplaySettings,
@@ -34,7 +49,7 @@ pub(crate) struct AppConfig {
     pub(crate) calibrated_cars: Vec<CalibratedCar>,
 }
 
-impl Default for AppConfig {
+impl Default for HorizonConfig {
     fn default() -> Self {
         Self {
             general: GeneralConfig::default(),
@@ -87,11 +102,15 @@ impl CarMemory for SessionMemory {
 pub(crate) fn load_and_apply() {
     let cfg = load();
     APPLYING.store(true, Ordering::Relaxed);
-    telemetry::configure_listen_addr(&cfg.general.listen_host, cfg.general.listen_port);
+    target::init_from_config(cfg.target);
+    telemetry::configure_listen_addr(
+        &cfg.horizon.general.listen_host,
+        cfg.horizon.general.listen_port,
+    );
     telemetry::configure_forward(
-        cfg.general.forward_enabled,
-        &cfg.general.forward_host,
-        cfg.general.forward_port,
+        cfg.horizon.general.forward_enabled,
+        &cfg.horizon.general.forward_host,
+        cfg.horizon.general.forward_port,
     );
     *write_config() = cfg;
     APPLYING.store(false, Ordering::Relaxed);
@@ -105,16 +124,40 @@ pub(crate) fn persist() {
     save(&cfg);
 }
 
-pub(crate) fn reset_to_defaults() {
-    let cars = read_config().calibrated_cars;
-    let mut cfg = AppConfig::default();
-    cfg.calibrated_cars = cars;
+pub(crate) fn set_target(next: GameTarget) {
+    target::set_manual(next);
+    let changed = {
+        let mut cfg = write_config();
+        if cfg.target == next {
+            false
+        } else {
+            cfg.target = next;
+            true
+        }
+    };
+    if changed {
+        commit_change();
+    } else {
+        GENERATION.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+pub(crate) fn reset_horizon_to_defaults() {
+    let mut cfg = read_config();
+    let cars = cfg.horizon.calibrated_cars;
+    cfg.horizon = HorizonConfig {
+        calibrated_cars: cars,
+        ..HorizonConfig::default()
+    };
     APPLYING.store(true, Ordering::Relaxed);
-    telemetry::configure_listen_addr(&cfg.general.listen_host, cfg.general.listen_port);
+    telemetry::configure_listen_addr(
+        &cfg.horizon.general.listen_host,
+        cfg.horizon.general.listen_port,
+    );
     telemetry::configure_forward(
-        cfg.general.forward_enabled,
-        &cfg.general.forward_host,
-        cfg.general.forward_port,
+        cfg.horizon.general.forward_enabled,
+        &cfg.horizon.general.forward_host,
+        cfg.horizon.general.forward_port,
     );
     *write_config() = cfg.clone();
     APPLYING.store(false, Ordering::Relaxed);
@@ -122,24 +165,36 @@ pub(crate) fn reset_to_defaults() {
     GENERATION.fetch_add(1, Ordering::Relaxed);
 }
 
+pub(crate) fn reset_ac_rally_to_defaults() {
+    let mut cfg = read_config();
+    let cars = cfg.ac_rally.cars;
+    cfg.ac_rally = AcRallyConfig {
+        cars,
+        ..AcRallyConfig::default()
+    };
+    *write_config() = cfg.clone();
+    save(&cfg);
+    GENERATION.fetch_add(1, Ordering::Relaxed);
+}
+
 pub(crate) fn general() -> GeneralConfig {
-    read_config().general
+    read_config().horizon.general
 }
 
 pub(crate) fn update_general(f: impl FnOnce(&mut GeneralConfig)) {
     let applied = {
         let mut cfg = write_config();
-        let before = cfg.general.clone();
-        f(&mut cfg.general);
-        if cfg.general == before {
+        let before = cfg.horizon.general.clone();
+        f(&mut cfg.horizon.general);
+        if cfg.horizon.general == before {
             return;
         }
-        let listen_changed = cfg.general.listen_host != before.listen_host
-            || cfg.general.listen_port != before.listen_port;
-        let forward_changed = cfg.general.forward_enabled != before.forward_enabled
-            || cfg.general.forward_host != before.forward_host
-            || cfg.general.forward_port != before.forward_port;
-        let general = cfg.general.clone();
+        let listen_changed = cfg.horizon.general.listen_host != before.listen_host
+            || cfg.horizon.general.listen_port != before.listen_port;
+        let forward_changed = cfg.horizon.general.forward_enabled != before.forward_enabled
+            || cfg.horizon.general.forward_host != before.forward_host
+            || cfg.horizon.general.forward_port != before.forward_port;
+        let general = cfg.horizon.general.clone();
         (listen_changed, forward_changed, general)
     };
     let (listen_changed, forward_changed, general) = applied;
@@ -157,15 +212,15 @@ pub(crate) fn update_general(f: impl FnOnce(&mut GeneralConfig)) {
 }
 
 pub(crate) fn shift_lights() -> ShiftLightsSettings {
-    read_config().shift_lights
+    read_config().horizon.shift_lights
 }
 
 pub(crate) fn update_shift_lights(f: impl FnOnce(&mut ShiftLightsSettings)) {
     let changed = {
         let mut cfg = write_config();
-        let before = cfg.shift_lights.clone();
-        f(&mut cfg.shift_lights);
-        cfg.shift_lights != before
+        let before = cfg.horizon.shift_lights.clone();
+        f(&mut cfg.horizon.shift_lights);
+        cfg.horizon.shift_lights != before
     };
     if changed {
         commit_change();
@@ -173,18 +228,103 @@ pub(crate) fn update_shift_lights(f: impl FnOnce(&mut ShiftLightsSettings)) {
 }
 
 pub(crate) fn gear_display() -> GearDisplaySettings {
-    read_config().gear_display
+    read_config().horizon.gear_display
 }
 
 pub(crate) fn update_gear_display(f: impl FnOnce(&mut GearDisplaySettings)) {
     let changed = {
         let mut cfg = write_config();
-        let before = cfg.gear_display.clone();
-        f(&mut cfg.gear_display);
-        cfg.gear_display != before
+        let before = cfg.horizon.gear_display.clone();
+        f(&mut cfg.horizon.gear_display);
+        cfg.horizon.gear_display != before
     };
     if changed {
         commit_change();
+    }
+}
+
+pub(crate) fn ac_rally() -> AcRallyConfig {
+    read_config().ac_rally
+}
+
+pub(crate) fn update_ac_rally(f: impl FnOnce(&mut AcRallyConfig)) {
+    let changed = {
+        let mut cfg = write_config();
+        let before = cfg.ac_rally.clone();
+        f(&mut cfg.ac_rally);
+        cfg.ac_rally != before
+    };
+    if changed {
+        commit_change();
+    }
+}
+
+pub(crate) fn ensure_ac_rally_car(car_model: &str, max_rpm: u32) {
+    if car_model.is_empty() || max_rpm == 0 {
+        return;
+    }
+    let changed = {
+        let mut cfg = write_config();
+        if let Some(existing) = cfg
+            .ac_rally
+            .cars
+            .iter_mut()
+            .find(|car| car.car_model == car_model)
+        {
+            if existing.max_rpm == 0 {
+                existing.max_rpm = max_rpm;
+                existing.blink_rpm = default_car_blink_rpm(max_rpm);
+                true
+            } else if existing.max_rpm != max_rpm {
+                existing.max_rpm = max_rpm;
+                existing.blink_rpm = existing.blink_rpm.min(max_rpm);
+                true
+            } else {
+                false
+            }
+        } else {
+            cfg.ac_rally.cars.push(AcRallyCarProfile {
+                car_model: car_model.to_string(),
+                max_rpm,
+                blink_rpm: default_car_blink_rpm(max_rpm),
+            });
+            true
+        }
+    };
+    if changed {
+        commit_change();
+    }
+}
+
+pub(crate) fn set_ac_rally_car_blink_rpm(car_model: &str, blink_rpm: u32) {
+    let changed = {
+        let mut cfg = write_config();
+        if let Some(existing) = cfg
+            .ac_rally
+            .cars
+            .iter_mut()
+            .find(|car| car.car_model == car_model)
+        {
+            let clamped = blink_rpm.min(existing.max_rpm);
+            if existing.blink_rpm != clamped {
+                existing.blink_rpm = clamped;
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        }
+    };
+    if changed {
+        commit_change();
+    }
+}
+
+pub(crate) fn active_only_show_in_game() -> bool {
+    match target::active() {
+        GameTarget::Horizon => general().only_show_in_game,
+        GameTarget::AcRally => ac_rally().only_show_in_game,
     }
 }
 
@@ -202,10 +342,11 @@ pub(crate) fn set_force_hud_visible(force: bool) {
 
 pub(crate) fn fuel_cut_rpm_for(id: CarId) -> Option<f32> {
     let cfg = read_config();
-    if !cfg.general.remember_calibrated_cars {
+    if !cfg.horizon.general.remember_calibrated_cars {
         return None;
     }
-    cfg.calibrated_cars
+    cfg.horizon
+        .calibrated_cars
         .iter()
         .find(|car| car.matches(id))
         .map(|car| car.fuel_cut_rpm)
@@ -214,10 +355,15 @@ pub(crate) fn fuel_cut_rpm_for(id: CarId) -> Option<f32> {
 pub(crate) fn upsert_calibrated_car(id: CarId, fuel_cut_rpm: f32) {
     let changed = {
         let mut cfg = write_config();
-        if !cfg.general.remember_calibrated_cars {
+        if !cfg.horizon.general.remember_calibrated_cars {
             return;
         }
-        if let Some(existing) = cfg.calibrated_cars.iter_mut().find(|car| car.matches(id)) {
+        if let Some(existing) = cfg
+            .horizon
+            .calibrated_cars
+            .iter_mut()
+            .find(|car| car.matches(id))
+        {
             if existing.fuel_cut_rpm == fuel_cut_rpm {
                 false
             } else {
@@ -225,7 +371,8 @@ pub(crate) fn upsert_calibrated_car(id: CarId, fuel_cut_rpm: f32) {
                 true
             }
         } else {
-            cfg.calibrated_cars
+            cfg.horizon
+                .calibrated_cars
                 .push(CalibratedCar::from_car(id, fuel_cut_rpm));
             true
         }
@@ -238,12 +385,12 @@ pub(crate) fn upsert_calibrated_car(id: CarId, fuel_cut_rpm: f32) {
 pub(crate) fn remove_calibrated_car(id: CarId) {
     let removed = {
         let mut cfg = write_config();
-        if !cfg.general.remember_calibrated_cars {
+        if !cfg.horizon.general.remember_calibrated_cars {
             return;
         }
-        let before = cfg.calibrated_cars.len();
-        cfg.calibrated_cars.retain(|car| !car.matches(id));
-        cfg.calibrated_cars.len() != before
+        let before = cfg.horizon.calibrated_cars.len();
+        cfg.horizon.calibrated_cars.retain(|car| !car.matches(id));
+        cfg.horizon.calibrated_cars.len() != before
     };
     if removed {
         persist();
@@ -291,306 +438,13 @@ fn load() -> AppConfig {
             set_active_path(Some(path));
             return AppConfig::default();
         };
-        match toml::from_str::<toml::Value>(&text) {
-            Ok(value) => {
-                set_active_path(Some(path));
-                return migrate_value(value);
-            }
-            Err(_) => {
-                set_active_path(Some(path));
-                return AppConfig::default();
-            }
-        }
+        set_active_path(Some(path));
+        return toml::from_str::<AppConfig>(&text).unwrap_or_default();
     }
 
     let cfg = AppConfig::default();
     save(&cfg);
     cfg
-}
-
-fn migrate_value(value: toml::Value) -> AppConfig {
-    let Some(table) = value.as_table() else {
-        return AppConfig::default();
-    };
-    let nested = table.get("general").is_some_and(|item| item.is_table())
-        || table.get("shift_lights").is_some_and(|item| item.is_table());
-    if nested {
-        return AppConfig::deserialize(value).unwrap_or_default();
-    }
-    migrate_legacy(table)
-}
-
-fn migrate_legacy(table: &toml::Table) -> AppConfig {
-    let defaults = GeneralConfig::default();
-    let general = GeneralConfig {
-        only_show_in_game: bool_or(table, "only_show_in_game", defaults.only_show_in_game),
-        charts_visible: bool_or(table, "charts_visible", defaults.charts_visible),
-        calibrate_hint_visible: bool_or(
-            table,
-            "calibrate_hint_visible",
-            defaults.calibrate_hint_visible,
-        ),
-        strict_calibrate_conditions: bool_or(
-            table,
-            "strict_calibrate_conditions",
-            defaults.strict_calibrate_conditions,
-        ),
-        remember_calibrated_cars: bool_or(
-            table,
-            "remember_calibrated_cars",
-            defaults.remember_calibrated_cars,
-        ),
-        calibrate_ms: usize_or(table, "calibrate_ms", defaults.calibrate_ms),
-        listen_host: string_or(table, "listen_host", &defaults.listen_host),
-        listen_port: u16_or(table, "listen_port", defaults.listen_port),
-        forward_enabled: bool_or(table, "forward_enabled", defaults.forward_enabled),
-        forward_host: string_or(table, "forward_host", &defaults.forward_host),
-        forward_port: u16_or(table, "forward_port", defaults.forward_port),
-    };
-
-    let position = edge_position(table.get("shift_lights_position"));
-    let direction = bar_direction(table.get("shift_lights_direction"));
-    let dim = f32_or(table, "shift_lights_dim_opacity", BarConfig::default().dim_opacity);
-    let blink_percent = f32_or(
-        table,
-        "shift_lights_blink_percent",
-        BarConfig::default().blink_percent,
-    );
-    let blink_ms = usize_or(table, "shift_lights_blink_ms", BarConfig::default().blink_ms);
-    let flat_thickness = usize_or(
-        table,
-        "shift_lights_thickness_px",
-        BarConfig::default().thickness_px,
-    );
-    let flat_gap = usize_or(table, "shift_lights_gap_px", BarConfig::default().gap_px);
-    let flat_width = usize_or(
-        table,
-        "shift_lights_width_percent",
-        BarConfig::default().width_percent,
-    );
-    let flat_offset = usize_or(
-        table,
-        "shift_lights_offset_px",
-        BarConfig::default().offset_px,
-    );
-    let flat_lit = f32_or(
-        table,
-        "shift_lights_lit_opacity",
-        BarConfig::default().lit_opacity,
-    );
-    let circles_thickness = opt_usize(table, "shift_lights_circles_thickness_px");
-    let circles_gap = opt_usize(table, "shift_lights_circles_gap_px");
-    let circles_width = opt_usize(table, "shift_lights_circles_width_percent");
-    let circles_offset = opt_usize(table, "shift_lights_circles_offset_px");
-    let circles_lit = opt_f32(table, "shift_lights_circles_lit_opacity");
-    let has_circles = circles_thickness.is_some()
-        || circles_gap.is_some()
-        || circles_width.is_some()
-        || circles_offset.is_some()
-        || circles_lit.is_some();
-    let porsche_style = matches!(
-        table.get("shift_lights_style").and_then(|value| value.as_str()),
-        Some("symmetric_circles") | Some("porsche_cup")
-    );
-    let porsche_defaults = PorscheCupConfig::default();
-
-    let (bar, porsche) = if has_circles {
-        let mut bar = BarConfig {
-            thickness_px: flat_thickness,
-            gap_px: flat_gap,
-            width_percent: flat_width,
-            offset_px: flat_offset,
-            lit_opacity: flat_lit,
-            ..BarConfig::default()
-        };
-        let mut porsche = PorscheCupConfig {
-            diameter_px: circles_thickness.unwrap_or(porsche_defaults.diameter_px),
-            gap_px: circles_gap.unwrap_or(porsche_defaults.gap_px),
-            width_percent: circles_width.unwrap_or(porsche_defaults.width_percent),
-            offset_px: circles_offset.unwrap_or(porsche_defaults.offset_px),
-            lit_opacity: circles_lit.unwrap_or(porsche_defaults.lit_opacity),
-            ..PorscheCupConfig::default()
-        };
-        apply_shared_bar(&mut bar, position, direction, dim, blink_percent, blink_ms);
-        apply_shared_porsche(&mut porsche, position, dim, blink_percent, blink_ms);
-        (bar, porsche)
-    } else if porsche_style {
-        let mut bar = BarConfig::default();
-        let mut porsche = PorscheCupConfig {
-            diameter_px: flat_thickness,
-            gap_px: flat_gap,
-            width_percent: flat_width,
-            offset_px: flat_offset,
-            lit_opacity: flat_lit,
-            ..PorscheCupConfig::default()
-        };
-        apply_shared_bar(&mut bar, position, direction, dim, blink_percent, blink_ms);
-        apply_shared_porsche(&mut porsche, position, dim, blink_percent, blink_ms);
-        (bar, porsche)
-    } else {
-        let mut bar = BarConfig {
-            thickness_px: flat_thickness,
-            gap_px: flat_gap,
-            width_percent: flat_width,
-            offset_px: flat_offset,
-            lit_opacity: flat_lit,
-            ..BarConfig::default()
-        };
-        let mut porsche = PorscheCupConfig::default();
-        apply_shared_bar(&mut bar, position, direction, dim, blink_percent, blink_ms);
-        apply_shared_porsche(&mut porsche, position, dim, blink_percent, blink_ms);
-        (bar, porsche)
-    };
-
-    let segment_defaults = SevenSegmentConfig::default();
-    let gear_display = GearDisplaySettings {
-        visible: bool_or(table, "gear_display_visible", true),
-        style: GearDisplayStyle::SevenSegment,
-        seven_segment: SevenSegmentConfig {
-            x_ratio: f32_or(table, "gear_display_x_ratio", segment_defaults.x_ratio),
-            y_ratio: f32_or(table, "gear_display_y_ratio", segment_defaults.y_ratio),
-            size_px: usize_or(table, "gear_display_size_px", segment_defaults.size_px),
-            lit_opacity: f32_or(
-                table,
-                "gear_display_lit_opacity",
-                segment_defaults.lit_opacity,
-            ),
-            dim_opacity: f32_or(
-                table,
-                "gear_display_dim_opacity",
-                segment_defaults.dim_opacity,
-            ),
-        },
-        numeric: NumericConfig::default(),
-    };
-
-    AppConfig {
-        general,
-        shift_lights: ShiftLightsSettings {
-            style: if porsche_style {
-                ShiftLightsStyle::PorscheCup
-            } else {
-                ShiftLightsStyle::Bar
-            },
-            bar,
-            porsche_cup: porsche,
-            ..ShiftLightsSettings::default()
-        },
-        gear_display,
-        calibrated_cars: table
-            .get("calibrated_cars")
-            .cloned()
-            .and_then(|value| Vec::<CalibratedCar>::deserialize(value).ok())
-            .unwrap_or_default(),
-    }
-}
-
-fn apply_shared_bar(
-    bar: &mut BarConfig,
-    position: EdgePosition,
-    direction: BarDirection,
-    dim: f32,
-    blink_percent: f32,
-    blink_ms: usize,
-) {
-    bar.position = position;
-    bar.direction = if direction.is_compatible_with(position) {
-        direction
-    } else {
-        BarDirection::default_for(position)
-    };
-    bar.dim_opacity = dim;
-    bar.blink_percent = blink_percent;
-    bar.blink_ms = blink_ms;
-}
-
-fn apply_shared_porsche(
-    cfg: &mut PorscheCupConfig,
-    position: EdgePosition,
-    dim: f32,
-    blink_percent: f32,
-    blink_ms: usize,
-) {
-    cfg.position = position;
-    cfg.dim_opacity = dim;
-    cfg.blink_percent = blink_percent;
-    cfg.blink_ms = blink_ms;
-}
-
-fn edge_position(value: Option<&toml::Value>) -> EdgePosition {
-    match value.and_then(|item| item.as_str()) {
-        Some("bottom") => EdgePosition::Bottom,
-        Some("right") => EdgePosition::Right,
-        Some("left") => EdgePosition::Left,
-        _ => EdgePosition::Top,
-    }
-}
-
-fn bar_direction(value: Option<&toml::Value>) -> BarDirection {
-    match value.and_then(|item| item.as_str()) {
-        Some("right_to_left") => BarDirection::RightToLeft,
-        Some("bottom_to_top") => BarDirection::BottomToTop,
-        Some("top_to_bottom") => BarDirection::TopToBottom,
-        _ => BarDirection::LeftToRight,
-    }
-}
-
-fn bool_or(table: &toml::Table, key: &str, default: bool) -> bool {
-    table
-        .get(key)
-        .and_then(|value| value.as_bool())
-        .unwrap_or(default)
-}
-
-fn f32_or(table: &toml::Table, key: &str, default: f32) -> f32 {
-    match table.get(key) {
-        Some(toml::Value::Float(value)) => *value as f32,
-        Some(toml::Value::Integer(value)) => *value as f32,
-        _ => default,
-    }
-}
-
-fn opt_f32(table: &toml::Table, key: &str) -> Option<f32> {
-    match table.get(key) {
-        Some(toml::Value::Float(value)) => Some(*value as f32),
-        Some(toml::Value::Integer(value)) => Some(*value as f32),
-        Some(_) => Some(PorscheCupConfig::default().lit_opacity),
-        None => None,
-    }
-}
-
-fn usize_or(table: &toml::Table, key: &str, default: usize) -> usize {
-    table
-        .get(key)
-        .and_then(|value| value.as_integer())
-        .filter(|value| *value >= 0)
-        .map(|value| value as usize)
-        .unwrap_or(default)
-}
-
-fn opt_usize(table: &toml::Table, key: &str) -> Option<usize> {
-    match table.get(key) {
-        Some(toml::Value::Integer(value)) if *value >= 0 => Some(*value as usize),
-        Some(_) => Some(0),
-        None => None,
-    }
-}
-
-fn u16_or(table: &toml::Table, key: &str, default: u16) -> u16 {
-    table
-        .get(key)
-        .and_then(|value| value.as_integer())
-        .filter(|value| (0..=u16::MAX as i64).contains(value))
-        .map(|value| value as u16)
-        .unwrap_or(default)
-}
-
-fn string_or(table: &toml::Table, key: &str, default: &str) -> String {
-    table
-        .get(key)
-        .and_then(|value| value.as_str())
-        .unwrap_or(default)
-        .to_string()
 }
 
 fn save(cfg: &AppConfig) {

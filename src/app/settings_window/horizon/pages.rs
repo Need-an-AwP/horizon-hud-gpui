@@ -8,11 +8,11 @@ use crate::core::general_config::{
 use crate::core::telemetry;
 use crate::session;
 
-use super::section::SettingsSection;
-use super::{Settings, colors::Colors};
+use super::HorizonSection;
+use super::super::{Settings, colors::Colors};
 
 impl Settings {
-    pub(super) fn shift_lights_settings(
+    fn horizon_shift_lights_settings(
         &self,
         colors: &Colors,
         cx: &mut Context<Self>,
@@ -20,7 +20,7 @@ impl Settings {
         crate::components::shift_lights::render_settings(self, colors, cx)
     }
 
-    pub(super) fn gear_display_settings(
+    fn horizon_gear_display_settings(
         &self,
         colors: &Colors,
         cx: &mut Context<Self>,
@@ -28,7 +28,7 @@ impl Settings {
         crate::components::gear_display::render_settings(self, colors, cx)
     }
 
-    pub(super) fn telemetry_settings(
+    fn horizon_telemetry_settings(
         &self,
         colors: &Colors,
         cx: &mut Context<Self>,
@@ -134,7 +134,7 @@ impl Settings {
             ))
     }
 
-    pub(super) fn calibration_settings(
+    fn horizon_calibration_settings(
         &self,
         colors: &Colors,
         cx: &mut Context<Self>,
@@ -221,26 +221,22 @@ impl Settings {
             ))
     }
 
-    pub(super) fn section_content(
+    pub(in crate::app::settings_window) fn horizon_section_content(
         &self,
         colors: &Colors,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let rows = self.selected_section.placeholder_rows();
-
+        let section = self.horizon_section;
         div()
             .size_full()
-            .when(self.selected_section == SettingsSection::Overview, |el| {
-                el.child(self.overview(colors, cx))
+            .when(section == HorizonSection::Overview, |el| {
+                el.child(self.horizon_overview(colors, cx))
             })
-            .when(self.selected_section == SettingsSection::About, |el| {
+            .when(section == HorizonSection::About, |el| {
                 el.child(self.about(colors, cx))
             })
             .when(
-                !matches!(
-                    self.selected_section,
-                    SettingsSection::Overview | SettingsSection::About
-                ),
+                !matches!(section, HorizonSection::Overview | HorizonSection::About),
                 |el| {
                     el.child(
                         div()
@@ -263,64 +259,38 @@ impl Settings {
                                             .gap_2()
                                             .text_2xl()
                                             .child(
-                                                Icon::new(self.selected_section.icon())
+                                                Icon::new(section.icon())
                                                     .with_size(px(24.))
                                                     .text_color(colors.selected),
                                             )
-                                            .child(self.selected_section.label()),
+                                            .child(section.label()),
                                     )
                                     .child(
                                         div()
                                             .max_w(px(620.))
                                             .text_sm()
                                             .text_color(colors.disabled)
-                                            .child(self.selected_section.description()),
+                                            .child(section.description()),
                                     ),
                             )
-                            .child(div().flex().flex_col().gap_3().map(|el| {
-                                match self.selected_section {
-                                    SettingsSection::Hud => {
-                                        el.child(self.hud_display_settings(colors, cx))
-                                    }
-                                    SettingsSection::ShiftLights => {
-                                        el.child(self.shift_lights_settings(colors, cx))
-                                    }
-                                    SettingsSection::GearDisplay => {
-                                        el.child(self.gear_display_settings(colors, cx))
-                                    }
-                                    SettingsSection::Telemetry => {
-                                        el.child(self.telemetry_settings(colors, cx))
-                                    }
-                                    SettingsSection::Calibration => {
-                                        el.child(self.calibration_settings(colors, cx))
-                                    }
-                                    _ => {
-                                        el.children(rows.into_iter().map(|(title, description)| {
-                                            Self::placeholder_row(colors, title, description)
-                                        }))
-                                    }
+                            .child(div().flex().flex_col().gap_3().map(|el| match section {
+                                HorizonSection::Hud => {
+                                    el.child(self.horizon_hud_display_settings(colors, cx))
                                 }
-                            }))
-                            .when(
-                                !matches!(
-                                    self.selected_section,
-                                    SettingsSection::Hud
-                                        | SettingsSection::ShiftLights
-                                        | SettingsSection::GearDisplay
-                                        | SettingsSection::Telemetry
-                                        | SettingsSection::Calibration
-                                ),
-                                |el| {
-                                    el.child(
-                                        div()
-                                            .mt_auto()
-                                            .pt_2()
-                                            .text_xs()
-                                            .text_color(colors.disabled)
-                                            .child("此区域为设置项预留空间，当前不连接真实配置。"),
-                                    )
-                                },
-                            ),
+                                HorizonSection::ShiftLights => {
+                                    el.child(self.horizon_shift_lights_settings(colors, cx))
+                                }
+                                HorizonSection::GearDisplay => {
+                                    el.child(self.horizon_gear_display_settings(colors, cx))
+                                }
+                                HorizonSection::Telemetry => {
+                                    el.child(self.horizon_telemetry_settings(colors, cx))
+                                }
+                                HorizonSection::Calibration => {
+                                    el.child(self.horizon_calibration_settings(colors, cx))
+                                }
+                                HorizonSection::Overview | HorizonSection::About => el,
+                            })),
                     )
                 },
             )

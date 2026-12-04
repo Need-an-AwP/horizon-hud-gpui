@@ -2,10 +2,10 @@ use gpui_kit::{Context, IntoElement, div, prelude::*};
 
 use crate::session;
 
-use super::{Settings, colors::Colors};
+use super::super::{Settings, colors::Colors};
 
 impl Settings {
-    pub(super) fn hud_display_settings(
+    pub(super) fn horizon_hud_display_settings(
         &self,
         colors: &Colors,
         cx: &mut Context<Self>,

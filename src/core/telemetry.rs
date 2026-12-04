@@ -140,25 +140,45 @@ pub(crate) fn forward_host_port() -> (String, u16) {
     (addr.ip().to_string(), addr.port())
 }
 
-pub(crate) fn spawn_udp_listener() -> Arc<Mutex<Vec<TelemetrySample>>> {
+pub(crate) fn sample_queue() -> Arc<Mutex<Vec<TelemetrySample>>> {
     QUEUE
-        .get_or_init(|| {
-            let queue = Arc::new(Mutex::new(Vec::new()));
-            bind_and_spawn(listen_addr(), queue.clone());
-            queue
-        })
+        .get_or_init(|| Arc::new(Mutex::new(Vec::new())))
         .clone()
 }
 
+pub(crate) fn start_udp_listener() -> Arc<Mutex<Vec<TelemetrySample>>> {
+    let queue = sample_queue();
+    let running = THREAD.lock().unwrap().is_some();
+    if !running {
+        bind_and_spawn(listen_addr(), queue.clone());
+    }
+    queue
+}
+
+pub(crate) fn stop_udp_listener() {
+    stop_thread();
+    if let Some(queue) = QUEUE.get() {
+        queue.lock().unwrap().clear();
+    }
+    set_error(None);
+    bump_generation();
+}
+
 pub(crate) fn apply_listen_addr(addr: SocketAddr) -> Result<(), String> {
-    let queue = spawn_udp_listener();
+    let queue = sample_queue();
     let current = listen_addr();
     let running = THREAD.lock().unwrap().is_some();
-    if running && current == addr && listen_error().is_none() {
+    if !running {
+        set_addr(addr);
+        set_error(None);
+        bump_generation();
+        return Ok(());
+    }
+    if current == addr && listen_error().is_none() {
         return Ok(());
     }
 
-    if running && current == addr {
+    if current == addr {
         stop_thread();
         bind_and_spawn(addr, queue);
         return listen_error().map_or(Ok(()), Err);

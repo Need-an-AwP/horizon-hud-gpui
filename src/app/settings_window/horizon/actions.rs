@@ -8,7 +8,7 @@ use crate::core::general_config::{
 use crate::core::telemetry;
 use crate::session;
 
-use super::Settings;
+use super::super::Settings;
 
 impl Settings {
     pub(super) fn set_charts_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
@@ -81,7 +81,11 @@ impl Settings {
         cx.notify();
     }
 
-    pub(super) fn apply_listen_addr(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::app::settings_window) fn apply_listen_addr(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let host = self.host_input.read(cx).value().to_string();
         let port = self.port_input.read(cx).value().to_string();
         match telemetry::parse_listen_addr(&host, &port) {
@@ -149,7 +153,11 @@ impl Settings {
         cx.notify();
     }
 
-    pub(super) fn apply_forward_addr(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::app::settings_window) fn apply_forward_addr(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let host = self.forward_host_input.read(cx).value().to_string();
         let port = self.forward_port_input.read(cx).value().to_string();
         match telemetry::parse_socket_addr(&host, &port) {
@@ -212,7 +220,7 @@ impl Settings {
         cx.notify();
     }
 
-    pub(super) fn apply_calibrate_ms(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::app::settings_window) fn apply_calibrate_ms(&mut self, cx: &mut Context<Self>) {
         let value = self.calibrate_ms_input.read(cx).value().to_string();
         if let Ok(ms) = value.trim().parse::<usize>()
             && (CALIBRATE_MS_MIN..=CALIBRATE_MS_MAX).contains(&ms)
@@ -230,24 +238,13 @@ impl Settings {
         cx.notify();
     }
 
-    pub(super) fn arm_reset_config(&mut self, cx: &mut Context<Self>) {
-        self.reset_config_confirming = true;
-        cx.notify();
-    }
-
-    pub(super) fn cancel_reset_config(&mut self, cx: &mut Context<Self>) {
-        self.reset_config_confirming = false;
-        cx.notify();
-    }
-
-    pub(super) fn confirm_reset_config(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.reset_config_confirming = false;
-        self.reset_all_config(window, cx);
-    }
-
-    fn reset_all_config(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        session::reset_to_defaults();
-        self.sync_controls_from_runtime(window, cx);
+    pub(in crate::app::settings_window) fn reset_horizon_config(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        session::reset_horizon_to_defaults();
+        self.sync_horizon_controls_from_runtime(window, cx);
         self.shift_lights
             .sync(&session::shift_lights(), window, cx);
         self.gear_display
@@ -257,7 +254,7 @@ impl Settings {
         cx.notify();
     }
 
-    fn sync_controls_from_runtime(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn sync_horizon_controls_from_runtime(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (host, port) = telemetry::listen_host_port();
         self.host_input.update(cx, |input, cx| {
             input.set_value(host, window, cx);

@@ -200,9 +200,6 @@ fn gpui_client_area_insets(hwnd: HWND) -> RECT {
 }
 
 #[cfg(target_os = "windows")]
-const GAME_EXE: &str = "forzahorizon6.exe";
-
-#[cfg(target_os = "windows")]
 pub(crate) fn foreground_is_game() -> bool {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::{
@@ -212,6 +209,7 @@ pub(crate) fn foreground_is_game() -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     use windows::core::PWSTR;
 
+    let exes = crate::target::active().game_exes();
     unsafe {
         let hwnd = GetForegroundWindow();
         if hwnd.0.is_null() {
@@ -238,9 +236,10 @@ pub(crate) fn foreground_is_game() -> bool {
             return false;
         }
         let path = String::from_utf16_lossy(&buf[..size as usize]);
-        path.rsplit(['\\', '/'])
-            .next()
-            .is_some_and(|name| name.eq_ignore_ascii_case(GAME_EXE))
+        path.rsplit(['\\', '/']).next().is_some_and(|name| {
+            exes.iter()
+                .any(|candidate| name.eq_ignore_ascii_case(candidate))
+        })
     }
 }
 

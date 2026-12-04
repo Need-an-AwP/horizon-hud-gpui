@@ -6,9 +6,7 @@ use gpui_kit::{
 };
 use gpui_kit::component::Root;
 
-use super::section::SettingsSection;
-
-use super::Settings;
+use super::{OpenTargetSection, Settings};
 
 static WINDOW: Mutex<Option<WindowHandle<Root>>> = Mutex::new(None);
 
@@ -16,7 +14,7 @@ struct OpenSettings(Entity<Settings>);
 
 impl Global for OpenSettings {}
 
-pub(super) fn open(cx: &mut App, section: Option<SettingsSection>) {
+pub(super) fn open(cx: &mut App, section: Option<OpenTargetSection>) {
     let existing = WINDOW.lock().unwrap().as_ref().copied();
     if let Some(handle) = existing {
         if handle
@@ -33,7 +31,7 @@ pub(super) fn open(cx: &mut App, section: Option<SettingsSection>) {
         }
     }
 
-    let initial_section = section.unwrap_or(SettingsSection::Overview);
+    let initial_section = section.unwrap_or(OpenTargetSection::Overview);
     let bounds = Bounds::centered(None, size(px(960.), px(640.)), cx);
     let Ok(handle) = cx.open_window(
         WindowOptions {
@@ -63,12 +61,12 @@ pub(super) fn open(cx: &mut App, section: Option<SettingsSection>) {
     cx.activate(true);
 }
 
-fn select_open_section(section: SettingsSection, window: &Window, cx: &mut App) {
+fn select_open_section(section: OpenTargetSection, window: &Window, cx: &mut App) {
     let Some(settings) = cx.try_global::<OpenSettings>().map(|open| open.0.clone()) else {
         return;
     };
     settings.update(cx, |this, cx| {
-        this.select_section(section, window, cx);
+        this.select_open_target_section(section, window, cx);
     });
 }
 
