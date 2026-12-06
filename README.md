@@ -48,3 +48,7 @@ cargo run
 ```
 
 `cargo run` 以标准的console程序运行，以便展示输出。GitHub Release 中的构建产物以 Windows 子系统运行，不带有控制台窗口。
+
+## 致谢
+
+- 应用图标基于 [kubai-icons](https://github.com/kubai087/kubai-icons)（by [@Kubai087](https://x.com/Kubai087)）的设计规范与工具生成。
